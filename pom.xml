@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>2.5.6</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>com.example.payment</groupId>
+  <artifactId>spring-native-lambda</artifactId>
+  <version>0.0.1-SNAPSHOT</version>
+  <name>spring-native-lambda</name>
+  <description>Spring Cloud Function with GraalVM native-image on Lambda provided.al2</description>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+    <java.version>11</java.version>
+    <spring-cloud.version>2020.0.4</spring-cloud.version>
+    <aws-lambda-events.version>3.10.0</aws-lambda-events.version>
+    <spring-native.version>0.10.5</spring-native.version>
+    <native.build.args>
+      --enable-url-protocols=http
+      -H:+AddAllCharsets
+    </native.build.args>
+  </properties>
+
+  <dependencies>
+    <!-- Spring Native AOT サポート -->
+    <dependency>
+      <groupId>org.springframework.experimental</groupId>
+      <artifactId>spring-native</artifactId>
+    </dependency>
+
+    <!-- WebFlux (Reactor Netty embedded) -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webflux</artifactId>
+    </dependency>
+
+    <!-- Spring Cloud Function: Function<Request,Response> → Lambda ハンドラー -->
+    <dependency>
+      <groupId>org.springframework.cloud</groupId>
+      <artifactId>spring-cloud-function-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.cloud</groupId>
+      <artifactId>spring-cloud-function-adapter-aws</artifactId>
+    </dependency>
+
+    <!-- Bean Validation -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+
+    <!-- AWS Lambda イベント型 (APIGatewayProxyRequest など) -->
+    <dependency>
+      <groupId>com.amazonaws</groupId>
+      <artifactId>aws-lambda-java-events</artifactId>
+      <version>${aws-lambda-events.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.amazonaws</groupId>
+      <artifactId>aws-lambda-java-core</artifactId>
+      <version>1.2.1</version>
+      <scope>provided</scope>
+    </dependency>
+
+    <!-- Reactive Streams -->
+    <dependency>
+      <groupId>org.reactivestreams</groupId>
+      <artifactId>reactive-streams</artifactId>
+      <version>1.0.0</version>
+    </dependency>
+
+    <!-- Lombok (GraalVM では reflect-config.json が必要) -->
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <version>1.18.20</version>
+    </dependency>
+
+    <!-- テスト -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>org.junit.vintage</groupId>
+          <artifactId>junit-vintage-engine</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+  </dependencies>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.experimental</groupId>
+        <artifactId>spring-native</artifactId>
+        <version>${spring-native.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-dependencies</artifactId>
+        <version>${spring-cloud.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <!-- native-image-maven-plugin と classifier の衝突を回避 -->
+          <classifier>exec</classifier>
+        </configuration>
+      </plugin>
+
+      <!-- Spring AOT: リフレクション設定・プロキシ設定を自動生成 -->
+      <plugin>
+        <groupId>org.springframework.experimental</groupId>
+        <artifactId>spring-aot-maven-plugin</artifactId>
+        <version>${spring-native.version}</version>
+        <executions>
+          <execution>
+            <id>test-generate</id>
+            <goals><goal>test-generate</goal></goals>
+          </execution>
+          <execution>
+            <id>generate</id>
+            <goals><goal>generate</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <!-- native-image プロファイル: GraalVM AOT コンパイル + ZIP パッケージング -->
+    <profile>
+      <id>native-image</id>
+      <properties>
+        <classifier>exec</classifier>
+      </properties>
+      <build>
+        <plugins>
+          <!-- GraalVM native-image-maven-plugin -->
+          <plugin>
+            <groupId>org.graalvm.nativeimage</groupId>
+            <artifactId>native-image-maven-plugin</artifactId>
+            <version>21.2.0</version>
+            <configuration>
+              <imageName>${project.artifactId}</imageName>
+              <buildArgs>${native.build.args}</buildArgs>
+            </configuration>
+            <executions>
+              <execution>
+                <goals><goal>native-image</goal></goals>
+                <phase>package</phase>
+              </execution>
+            </executions>
+          </plugin>
+
+          <!-- Lambda デプロイ用 ZIP: bootstrap + native binary を 1 つの ZIP に圧縮 -->
+          <plugin>
+            <artifactId>maven-assembly-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>native-zip</id>
+                <phase>package</phase>
+                <goals><goal>single</goal></goals>
+                <inherited>false</inherited>
+              </execution>
+            </executions>
+            <configuration>
+              <descriptors>
+                <descriptor>src/assembly/native.xml</descriptor>
+              </descriptors>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+
+  <repositories>
+    <repository>
+      <id>spring-release</id>
+      <name>Spring release</name>
+      <url>https://repo.spring.io/release</url>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>spring-release</id>
+      <name>Spring release</name>
+      <url>https://repo.spring.io/release</url>
+    </pluginRepository>
+  </pluginRepositories>
+</project>

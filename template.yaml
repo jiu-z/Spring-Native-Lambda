@@ -1,0 +1,55 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Spring Boot + GraalVM native-image Lambda (custom runtime al2)
+  Deployed via AWS SAM. Native image drastically reduces cold-start
+  time vs. JVM Lambda (~100ms vs. 3-5s).
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: provided.al2   # Custom runtime — bootstrapped by the native binary
+    Environment:
+      Variables:
+        SPRING_PROFILES_ACTIVE: lambda
+
+Resources:
+  ExampleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: spring-native-example
+      CodeUri: target/
+      Handler: not.used.for.native  # Handler is resolved by the custom runtime bootstrap
+      Description: Spring Boot function compiled to GraalVM native image
+      Architectures:
+        - x86_64
+      Events:
+        ApiEvent:
+          Type: Api
+          Properties:
+            Path: /example
+            Method: POST
+      Policies:
+        - AWSLambdaBasicExecutionRole
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+                - secretsmanager:GetSecretValue
+              Resource: "*"
+
+  # Log group with 30-day retention to control CloudWatch costs
+  ExampleFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ExampleFunction}"
+      RetentionInDays: 30
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/example"
+  FunctionArn:
+    Description: Lambda function ARN
+    Value: !GetAtt ExampleFunction.Arn

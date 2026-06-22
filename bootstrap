@@ -1,0 +1,18 @@
+#!/bin/sh
+# Lambda カスタムランタイム (provided.al2) のエントリポイント
+# AWS Lambda がこのスクリプトを実行し、native binary を起動する
+#
+# provided.al2 ランタイムでは:
+#   1. Lambda が bootstrap ファイルを実行する
+#   2. bootstrap が Lambda Runtime Interface を実装したバイナリを起動する
+#   3. バイナリが /runtime/invocation/next ポーリングループを回す
+#
+set -euo pipefail
+
+# LAMBDA_TASK_ROOT: Lambda が関数コードを展開するディレクトリ (/var/task)
+# ローカル実行時は . にフォールバック
+cd ${LAMBDA_TASK_ROOT:-.}
+
+# GraalVM native-image でコンパイルされたバイナリを起動
+# JVM を起動しないため Cold Start が約 85ms に短縮される
+./spring-native-lambda

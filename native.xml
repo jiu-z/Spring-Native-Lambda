@@ -1,0 +1,37 @@
+<assembly xmlns="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.2"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.2 https://maven.apache.org/xsd/assembly-1.1.2.xsd">
+	<!--
+	  Lambda カスタムランタイム用 ZIP パッケージング定義
+	  ZIP 構造:
+	    bootstrap              ← Lambda が最初に実行するシェルスクリプト (chmod 0775)
+	    spring-native-lambda   ← GraalVM native-image バイナリ (chmod 0775)
+	-->
+	<id>native-zip</id>
+	<formats>
+		<format>zip</format>
+	</formats>
+	<baseDirectory></baseDirectory>
+	<fileSets>
+		<!-- bootstrap シェルスクリプト -->
+		<fileSet>
+			<directory>src/shell/native</directory>
+			<outputDirectory>/</outputDirectory>
+			<useDefaultExcludes>true</useDefaultExcludes>
+			<fileMode>0775</fileMode>
+			<includes>
+				<include>bootstrap</include>
+			</includes>
+		</fileSet>
+		<!-- GraalVM native-image が生成したバイナリ -->
+		<fileSet>
+			<directory>target</directory>
+			<outputDirectory>/</outputDirectory>
+			<useDefaultExcludes>true</useDefaultExcludes>
+			<fileMode>0775</fileMode>
+			<includes>
+				<include>spring-native-lambda</include>
+			</includes>
+		</fileSet>
+	</fileSets>
+</assembly>

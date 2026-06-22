@@ -1,0 +1,34 @@
+# AWS CodeBuild buildspec for Spring Native → AWS Lambda
+# Builds GraalVM native-image then packages as Lambda custom runtime
+
+version: 0.2
+
+env:
+  variables:
+    JAVA_HOME: /usr/lib/jvm/java-11-amazon-corretto.x86_64
+
+phases:
+  install:
+    runtime-versions:
+      java: corretto11
+    commands:
+      - yum install -y gcc glibc-devel zlib-devel libstdc++-devel gcc-c++ zlib-static
+      - curl -L https://github.com/graalvm/graalvm-ce-builds/releases/download/vm-22.2.0/graalvm-ce-java11-linux-amd64-22.2.0.tar.gz -o graalvm.tar.gz
+      - tar xzf graalvm.tar.gz
+      - export GRAALVM_HOME=$(pwd)/graalvm-ce-java11-22.2.0
+      - export PATH=$GRAALVM_HOME/bin:$PATH
+      - $GRAALVM_HOME/bin/gu install native-image
+
+  build:
+    commands:
+      - ./mvnw -Pnative clean package -DskipTests
+
+  post_build:
+    commands:
+      - cp target/spring-native-aws-lambda bootstrap
+      - zip -j function.zip bootstrap
+      - aws lambda update-function-code --function-name spring-native-demo --zip-file fileb://function.zip
+
+artifacts:
+  files:
+    - function.zip
